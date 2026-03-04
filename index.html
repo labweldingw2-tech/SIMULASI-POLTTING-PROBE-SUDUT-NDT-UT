@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>PLOTTING MANUAL</title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>UT Plotting - Orientation A/B</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; display: flex; gap: 15px; padding: 20px; background: #1a1a1a; color: #eee; }
+        .controls { background: #2d2d2d; padding: 20px; border-radius: 12px; width: 320px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); flex-shrink: 0; }
+        .canvas-container { flex-grow: 1; background: #333; padding: 10px; border-radius: 8px; overflow: auto; }
+        canvas { background: #fff; border: 2px solid #555; display: block; }
+        .control-group { margin-bottom: 12px; }
+        label { display: block; font-size: 0.85em; margin-bottom: 5px; color: #bbb; }
+        input[type="range"] { width: 100%; accent-color: #e67e22; cursor: pointer; }
+        .val { color: #e67e22; font-weight: bold; float: right; }
+        .stats { margin-top: 15px; font-family: 'Courier New', monospace; font-size: 0.85em; background: #111; padding: 12px; border-radius: 5px; color: #2ecc71; border-left: 4px solid #e67e22; line-height: 1.6; }
+        hr { border: 0; border-top: 1px solid #444; margin: 10px 0; }
+        
+        .toggle-btn {
+            width: 100%;
+            padding: 10px;
+            background: #e67e22;
+            border: none;
+            border-radius: 5px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            margin-bottom: 15px;
+            transition: 0.3s;
+        }
+        .toggle-btn:hover { background: #d35400; }
+        .toggle-btn.hidden-state { background: #7f8c8d; }
+    </style>
+</head>
+<body>
+
+<div class="controls">
+    <h3 style="color: #e67e22; margin-top:0;">UT Precision Plotter</h3>
+    
+    <button id="togglePlot" class="toggle-btn">HIDE PLOTTING</button>
+
+    <div id="settings-group">
+        <div class="control-group">
+            <label>Tebal Plat (t): <span class="val" id="val-t">20</span> mm</label>
+            <input type="range" id="t" min="5" max="50" value="20">
+        </div>
+
+        <div class="control-group">
+            <label>Sudut Probe (θ): <span class="val" id="val-angle">70</span>°</label>
+            <input type="range" id="angle" min="35" max="80" value="70">
+        </div>
+
+        <div class="control-group">
+            <label>Sound Path (S): <span class="val" id="val-S">45</span> mm</label>
+            <input type="range" id="S" min="0" max="250" value="45">
+        </div>
+
+        <hr>
+
+        <div class="control-group">
+            <label>Jarak Probe ke CL: <span class="val" id="val-probeX">80</span> mm</label>
+            <input type="range" id="probeX" min="-200" max="200" value="80">
+        </div>
+
+        <div class="control-group">
+            <label>Root Opening: <span class="val" id="val-root">4</span> mm</label>
+            <input type="range" id="root" min="0" max="15" value="4">
+        </div>
+
+        <div class="control-group">
+            <label>Sudut Bavel: <span class="val" id="val-bevel">30</span>°</label>
+            <input type="range" id="bevel" min="0" max="45" value="30">
+        </div>
+        
+        <div class="stats" id="info">Initializing...</div>
+    </div>
+</div>
+
+<div class="canvas-container">
+    <canvas id="plotCanvas" width="1000" height="800"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById('plotCanvas');
+    const ctx = canvas.getContext('2d');
+    const inputs = ['t', 'angle', 'S', 'probeX', 'root', 'bevel'];
+    let isPlotVisible = true;
+    
+    const SCALE = 6; 
+    const CENTER_X = canvas.width / 2;
+    const START_Y = 200;
+
+    function drawMillimeterBlock() {
+        ctx.save();
+        ctx.strokeStyle = '#f2f2f2'; ctx.lineWidth = 0.5;
+        for (let x = 0; x <= canvas.width; x += SCALE) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+        for (let y = 0; y <= canvas.height; y += SCALE) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.height, y); ctx.stroke(); }
+        ctx.strokeStyle = '#ddd'; ctx.lineWidth = 1;
+        for (let x = 0; x <= canvas.width; x += SCALE * 10) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+        for (let y = 0; y <= canvas.height; y += SCALE * 10) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+        ctx.restore();
+    }
+
+    // Fungsi baru untuk marking orientasi
+    function drawOrientationMarks() {
+        ctx.save();
+        ctx.font = "bold 24px Arial";
+        ctx.fillStyle = "#333";
+        ctx.textAlign = "center";
+        
+        // Marking Side A (Kiri)
+        ctx.fillText("SIDE A", CENTER_X - 250, 50);
+        
+        // Marking Side B (Kanan)
+        ctx.fillText("SIDE B", CENTER_X + 250, 50);
+
+        // Garis pemisah visual kecil di atas
+        ctx.strokeStyle = "#999";
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(CENTER_X, 20);
+        ctx.lineTo(CENTER_X, 60);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function drawCenterline(tS) {
+        ctx.save();
+        ctx.setLineDash([15, 5, 3, 5]);
+        ctx.strokeStyle = '#e74c3c';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(CENTER_X, START_Y - 50);
+        ctx.lineTo(CENTER_X, START_Y + (tS * 2) + 50);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function drawWeld(x, y, t, root, bevel, isMirror) {
+        const radBevel = bevel * Math.PI / 180;
+        const rootHalf = (root / 2) * SCALE;
+        const topWeldHalf = rootHalf + (t * Math.tan(radBevel) * SCALE);
+        const tS = t * SCALE;
+
+        ctx.save();
+        if(isMirror) {
+            ctx.translate(0, y + tS); ctx.scale(1, -1); ctx.translate(0, -y);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.03)'; ctx.setLineDash([5, 3]);
+        } else {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+        }
+        ctx.beginPath();
+        ctx.moveTo(x - topWeldHalf, y);
+        ctx.lineTo(x + topWeldHalf, y);
+        ctx.lineTo(x + rootHalf, y + tS);
+        ctx.lineTo(x - rootHalf, y + tS);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function update() {
+        const t = parseFloat(document.getElementById('t').value);
+        const angle = parseFloat(document.getElementById('angle').value);
+        const S = parseFloat(document.getElementById('S').value);
+        const probeX = parseFloat(document.getElementById('probeX').value);
+        const root = parseFloat(document.getElementById('root').value);
+        const bevel = parseFloat(document.getElementById('bevel').value);
+        
+        inputs.forEach(id => document.getElementById('val-' + id).innerText = document.getElementById(id).value);
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawMillimeterBlock();
+        drawOrientationMarks(); // Marking A & B selalu digambar
+
+        if (!isPlotVisible) {
+            document.getElementById('info').innerText = "Plotting Hidden - Millimeter Paper Mode";
+            return;
+        }
+
+        const rad = angle * (Math.PI / 180);
+        const pX = CENTER_X + (probeX * SCALE);
+        const shootDir = probeX > 0 ? -1 : 1;
+        const tS = t * SCALE;
+
+        drawCenterline(tS);
+        drawWeld(CENTER_X, START_Y, t, root, bevel, false);
+        drawWeld(CENTER_X, START_Y + tS, t, root, bevel, true);
+
+        ctx.strokeStyle = '#222'; ctx.lineWidth = 2;
+        ctx.strokeRect(50, START_Y, canvas.width - 100, tS);
+        ctx.setLineDash([10, 5]);
+        ctx.strokeStyle = '#999';
+        ctx.strokeRect(50, START_Y + tS, canvas.width - 100, tS);
+        ctx.setLineDash([]);
+
+        const S_Leg1_Max = t / Math.cos(rad);
+        let endX, endY;
+
+        ctx.beginPath();
+        ctx.strokeStyle = '#f39c12'; ctx.lineWidth = 3;
+        ctx.moveTo(pX, START_Y);
+        
+        if (S <= S_Leg1_Max) {
+            endX = pX + (S * Math.sin(rad) * shootDir * SCALE);
+            endY = START_Y + (S * Math.cos(rad) * SCALE);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+        } else {
+            const leg1EndX = pX + (S_Leg1_Max * Math.sin(rad) * shootDir * SCALE);
+            ctx.lineTo(leg1EndX, START_Y + tS);
+            ctx.stroke();
+            const sRem = S - S_Leg1_Max;
+            endX = leg1EndX + (sRem * Math.sin(rad) * shootDir * SCALE);
+            endY = (START_Y + tS) - (sRem * Math.cos(rad) * SCALE);
+            ctx.beginPath();
+            ctx.strokeStyle = '#e74c3c';
+            ctx.moveTo(leg1EndX, START_Y + tS);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+            const mirrorEndY = (START_Y + tS) + (sRem * Math.cos(rad) * SCALE);
+            ctx.beginPath();
+            ctx.strokeStyle = '#3498db'; ctx.setLineDash([5, 5]);
+            ctx.moveTo(leg1EndX, START_Y + tS);
+            ctx.lineTo(endX, mirrorEndY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        ctx.fillStyle = '#2c3e50'; ctx.fillRect(pX - 12, START_Y - 22, 24, 22);
+
+        const curDepth = S <= S_Leg1_Max ? (S * Math.cos(rad)) : (2*t - (S * Math.cos(rad)));
+        document.getElementById('info').innerHTML = `
+            <strong>UT REPORT</strong><hr>
+            Depth (d) : <span style="color:#e67e22">${curDepth.toFixed(1)} mm</span><br>
+            Proj. SD : ${(S * Math.sin(rad)).toFixed(1)} mm<br>
+            Probe Side : ${probeX > 0 ? 'SIDE B' : 'SIDE A'}
+        `;
+    }
+
+    document.getElementById('togglePlot').addEventListener('click', function() {
+        isPlotVisible = !isPlotVisible;
+        this.innerText = isPlotVisible ? "HIDE PLOTTING" : "SHOW PLOTTING";
+        this.classList.toggle('hidden-state', !isPlotVisible);
+        update();
+    });
+
+    inputs.forEach(id => document.getElementById(id).addEventListener('input', update));
+    update();
+</script>
+
+</body>
+</html>
+    
+  </body>
+  
+</html>
